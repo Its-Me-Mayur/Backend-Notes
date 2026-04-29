@@ -1,0 +1,208 @@
+Approach To Build the Project : 
+Gather Requirements : Technology , Features and all the things which we have to implement the project .
+Plan Everythings about Design , Database and all 
+
+
+folder structure : add all the folders which u want to build it .
+Social Media App : 
+
+First Start with Backend : 1) Database : install package which are required to do the Database Operation on Storage,
+                              dotnet add package Microsoft.EntityFrameworkCore.SqlServer
+                              dotnet add package Microsoft.EntityFrameworkCore.Tools
+                              dotnet add package Microsoft.EntityFrameworkCore.Design
+
+---------------------------------------------Model Creation------------------------------------------------------
+2)  Create Data Models - They Represent the Data of Entity , Like name , ID, Address Etc. Things.
+    Then Create A Data folder where you are doing setup for Entity Framework inside that u have to add AppDbContext.cs file inside that Create a Constructor of AppDbContext then i will take a parameter 
+ public AppDbContextOptions(<AppDbContext> options ) : base (options) {} now we have to add the Tables by using the DbSet . To create a Table use  : public DbSet<ModelName> TableName {get ; set ; } 
+3)Now in appSetting.json we have to create a Connection String now we have create it according to Key value pair like Structure : "SectionName": {
+                       "KeyName": "value"
+                       }
+Here SectionName = " ConnectionString"
+     KeyName = "DefaultConnection"
+  value  = Server=(localdb)\\mssqllocaldb — your local SQL Server
+           Database=SocialMediaAppDb — name of the database EF will create
+           Trusted_Connection=True — use Windows login, no username/password needed
+           TrustServerCertificate=True — avoids SSL errors on local development
+
+Final Connection String will be : 
+"ConnectionStrings": {
+   "DefaultConnection" : "Server=(localdb)\\mssqllocaldb;Database=SocialAppDb;Trusted_Connection=True;TrustServerCertificate=True;"
+}
+
+
+Now it will automatically create a SocialAppDb , Database . 
+Then Final Step is to add this in the Program.cs we have to register the service in the program.cs file in such a way like : 
+
+builder.Service.AddDbContext<AppDbContext>(options => options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+
+so now we are free to do our first migration . 
+migration means it converts the Data inside your C# Classes into SQL because Sql Server not understand the C# CLASSES so we have to convert it into the language which sql server understand which is sql so we are performing some commands then it will automatically converted C# CLASSES INTO  SQL CODE
+ 
+Migration is a two step process:
+Step 1 — dotnet ef migrations add InitialCreate
+This reads all your models and generates a C# migration file describing what the database should look like.
+Step 2 — dotnet ef database update
+This actually executes that migration and creates the real tables in SQL Server.
+
+
+Now i created an another Model : Post Model i enter the field like Id , Content and other fields 
+now we have to keep 1 thing in mind like we have to do relationship among them like 1 user can have multiple post , but 1 post can have only 1 user means it is one to many relationship : user (one) -----> Post (many)
+to do this we have to add the Navigation property because we can just simply add the UserId of Users in the POST table but it only Gives id of the user but what if we have to get an complete info about the user so for that we want a object like structure where by using Dot operator we can access the fields . Then we have option like we can add the navigation property 
+
+public Users user {get ; set ; }  -----> in this Users -> Name of Model and user --> is the object we can say that understanding . by using user we can access the Users table . we have to add the navigation property in the many wali field like 1 user can have multiple post then we have to add the Navigation property in the Post table and we have to add one column for the UserID which is the foreign key of the post table and which is primary key of the User Table. Then we have to also do the reverse thing we have to add the Reverse Navigation Property : 
+public ICollection<Post> Posts {get; set ;} , if the code editor gives the error of it can be null or somthing just add this : ICollection<Post> Posts{get;set;} = new List<Post>();
+
+now we can access the post and user both to access the post we have Posts Navigation Property and to access the user we have Users Property by using dot operator we can access the fields .
+Why are we using the navigation property ? 
+
+It is a property in your model that points to another model instead of a simple value like int or string.
+Normal properties hold simple values:
+             public int Id        →  holds a number
+             public string Name   →  holds text
+             public DateTime CreatedAt  →  holds a date
+Navigation properties hold another object:
+             public Users User         →  holds a whole Users object
+             public ICollection<Post>  →  holds a list of Post objects
+Why do we use it?
+   Without navigation property you would have to make two separate database calls:
+Step 1 — get the post
+Step 2 — take the UserId from post, go search Users table, get the user
+   With navigation property EF Core does it in one single query automatically behind the scenes using SQL JOIN.
+So instead of doing this manually:
+var post = get post from db
+var user = go search users table where Id = post.UserId
+You just do:
+post.User.UserName
+post.User.Email
+EF handles everything else!
+One line summary:
+
+Navigation property is a shortcut that lets you jump from one model to a related model without writing extra database queries yourself.
+
+
+now i will add the Post Model in the AppDbContext as a table add one more table like 
+DbSet<Post> Posts {get; set;}
+new table created in the database .
+
+Then now i made some Changes now i will Update the Database Schema by doing Migration .
+
+
+Okay now i made one another model which is Comment . in Comment we add Id,Content and other fields . 
+the relation we are making is like : 
+one User can do multiple Comments on one post
+one user can have multiple Post
+one post can have multiple Comments 
+
+
+so here we are implemention the one to many relationship so to do this : what we do is : -> 
+we add the public User User {get ; set ; } = null!; in the  Post and the Comment Model both so 
+Rule : if u have one to many relationship we have to add the Navigation Property on the Many side Model 
+and in One side we have to add the ICollection<User> User {get;set;} = new List<User> (); 
+
+Navigation Property on the many side 
+ICollection on the ON the One Side 
+
+now i am telling that i Build one more model which is Comment and but during Database Update time i perform migration but it gives error that it says that if the User is Get Deleted the we have 2 paths 
+1) -> User Delete -> Delete his / her Post  -> Delete the Comments 
+2) -> User Delete -> Delete Comments Directly 
+
+in both the cases Comment is deleted , but there is no need to delete the post automatically , only the user is able to delete the post manually so to do this . in this situation sql server is confusing so to avoid this we have to tell manually EF Core to do this instead of this for that we are Using OnModelCreating we have to add one function to do this its like : 
+
+
+protected override void OnModelCreating(ModelBuilder modelBuilder)
+{
+    base.OnModelCreating(modelBuilder);
+    modelBuilder.Entity<Comment>()
+        .HasOne(c => c.User)
+        .WithMany(U => U.Comments)
+        .HasForeignKey(c => c.UserId)
+        .OnDelete(DeleteBehavior.NoAction);
+}
+
+
+like it says OnModelCreating (ModelBuilder modelBuilder ) - > this is the function definition in this modelBuilder is the entity or access point of ModelBuilder   int this we are Uisng like modelBuilder.Entity<Comment>() ---> Here we are targeting the Comment Model by using dot operator and then tell that Comment has One relationship with User and Has Many relationship with Comments and the foreign key we are referring is UserId then on Deleting Behaviour dont perform any action 
+This is how we are Telling EF Core to do this things instead of Deleting Everything. 
+and this is how we Succesfully Complete the Comment Model .
+but we saw that we got this error when we update the database not when we are adding the migration , so in this case we have to first delete the previous Migration for that we have to use the COmmand 
+dotnet  ef migrations remove     -> it will automatically remove the previous migrations , because if we try to add the migration instead of removing it will give the error like AddColumn migration is already existed so to avoid this error we first Remove the previous one and then add migration and then Update the Database .
+
+and one thing if user is deleting the post then all the comments are automatically deleting when the post get deleted for this ( NO CASCADE ) Property is used by EF Core this things is Handled by ef core only .
+
+Now i Build the Follow Model , which is little bit confusing but very interesting Here we work with Many to Many RelationShip in we to create like User can follow multiple Users and User can be followed by many Users 
+It many from both sides , for that we need to add the FollowerId and FollowingId Foreign Keys in the Follow Table as a Field now we are Making a 2 Navigation Property for Follower and Following and in the User Model we created a 
+2 ICollection means User have an List of Follower and Following and in Follow table we can access the follower and Follwing by using Navigation Property but there is conflict so we have to explicitly mention the Follower have many Connection with Following and having the FollowerId and same with Following like Follwing User having many Users like that having FollowingId so by explicitly mentioning that make it clear and on the Deleting the User there is no Action performed in AppDbContext . Then we Performing Migrations and Update the Database .
+
+
+---------------------------------------------DTO Creation------------------------------------------------------
+
+Here why we used Dto (Data Transfer Object ) why we are using this instead we have Model . Just take an example like we have Models which includes - Id , Name , Email , Password , CreatedAt etc all the fields which are actually Saved in the Database . But WHEN someone is calling the your api then it wil return Complete User with Id , Email , Password . like you are actuaaly displaying your Password to frontend . so finaaly we are using the Dto to display or represent the only fields which are we using to display over the Frontend . it is basically like abstraction Displaying only required Details Hiding the Internal Things .so thats why we are building the Dto 
+
+so we are Creating RegisterDto ---> To register in that we are adding the fields like UserName , Email , Password 
+                   LoginDto ----> To Login we are adding only Email and Password 
+This is how we are requesting Db to Check for Login or Registering right ! 
+
+now we also making an DTO Named  : UserResponseDto which means when we calling our API which fields we need for this we included the Id , UserName ,Email ,Bio , AVATARURL ,  Token so basically this is used in our profile if the user is registering , the profile of user is created automatically and he can used the website . 
+
+The TASK IS ONLY THIS NOT MORE THAN THAT 
+
+-------------------------------------------------Interface--------------------------------------------------------
+Now we are created a interface , we are created a interface because it only shows what we have to do its just an blueprint so have to implement this only so we created a folder Named Interfaces with IAuthService interface 
+we created 2 methods Register and Login 
+but the fact is this thing is async method so for that we are using Task<> inside the task we are returing the UserResponse which is a Dto and in parameter we are Passing the RegisterDto and the object or instant of DTO to access and perfoem the operations and Same Goes with Login 
+Task<UserResponseDto> Register (RegisterDto registerdto);
+Task<UserResponseDto> Login (LoginDto logindto); 
+in both we are not adding public keyword because they are originaaly public 
+Note : we are using UserResponse because we are returning type of UserResponseDto and passing the RegisterDto becayse we are taking input from User while registerartion.
+
+The task of INTERFACE is only this just defined not implementation do implementation by inherting it . 
+
+--------------------------------------Services (Implementation of Interface )-------------------------------------
+now i have to implement the services which we already created a interface . we have to implement the methods which are written in the interface . so firstly we have to write a logic for the Register Method 
+the first thing 
+1) --> Inherit the IAuthService (interface)
+2) --> then we have to do dependency Injection for Database . we are using 
+       private readonly AppDbContext _context ; 
+ and by using constructor Give access to them we can now use it OKAY !
+Then start with the methods first Register Method here we are returning the UserResponseDto and in Parameter we taking RegisterDto and the instance is register 
+  we have to first check the user is already present or not if it is present then return null otherwise add it in the User Model Object . 
+
+Here we have to use the LINQ for query over the DB 
+most common used LINQ Queries : 
+AnyAsync()             →  returns true/false — does anything match?
+FirstOrDefaultAsync()  →  returns first match or null
+ToListAsync()          →  returns all matches as a list
+Where()                →  filter results
+OrderByDescending()    →  sort results
+Include()              →  load navigation property
+CountAsync()           →  count matching records
+
+
+first find the user is present or not if present return null 
+First Create Instance of Users Model   -> var newUser = new UserResponseDto();
+Take the UserName  -> newUser.UserName = register.UserName   -- > Here keep in mind the names we are using here are the same fields name which are already difined in specific classes.
+
+Take the password 
+
+Take the email 
+
+while Taking the password dont store the string in the Plain string it can be leak from the DB So for this use the Bcrypt method to store the passwoerd which convert the password into the another format so no one can read it and it is one way form and it cannot be retrive by simple methdos . for that another methods are used .
+Then all fields are completing then add them into the ( User Model ) . _context.Users.AddAsync(newUser); This is for saving the Data into User Model , User Table
+
+now we have to return the data so for this create a instance of UserResponseDto to return the response 
+then assign the data to the each fields of the UserResponseDto 
+var Response = new UserResponse();
+Response.UserName = newUser.UserName;
+
+Like this add all the fields and at last return the Response .
+
+and then for Login it is the same process , but 
+firstly we check the user is available or not if it is not available the return null . if it is available 
+store the username in the variable then same for password now no need to store this in the DB because it is already present in the DB . now create a instance of UserResponseDto() ;  and add the Details and return the UserResponseDto . 
+
+Services Part is Completed . 
+
+---------------------------------------------
+
+    
